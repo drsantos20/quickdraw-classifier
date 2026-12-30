@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest==9.2.0
+tensorflow==2.22.1
+tf2onnx==1.18.0

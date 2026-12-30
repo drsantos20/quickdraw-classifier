@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guess the Drawing</title>
+  <style>
+    body { font-family: system-ui, sans-serif; text-align: center; background: #f4f4f5; color: #18181b; }
+    canvas { background: white; border: 2px solid #18181b; border-radius: 8px; touch-action: none; cursor: crosshair; max-width: 95vw; }
+    button { font-size: 1rem; padding: 10px 20px; margin: 12px 4px; cursor: pointer; }
+    #result { font-size: 1.5rem; min-height: 2rem; }
+  </style>
+</head>
+<body>
+  <h1>Guess the Drawing</h1>
+  <p>Draw one of these: {{ names | join(", ") }}.</p>
+  <canvas id="canvas" width="400" height="400"></canvas>
+  <div>
+    <button id="clear">Clear</button>
+    <button id="guess">Guess</button>
+  </div>
+  <p id="result" aria-live="polite"></p>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const result = document.getElementById("result");
+    const ctx = canvas.getContext("2d");
+    let isDrawing = false;
+
+    function clearCanvas() {
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, 400, 400);
+      ctx.lineWidth = 20;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      result.textContent = "";
+    }
+
+    function getPosition(e) {
+      const r = canvas.getBoundingClientRect();
+      return [(e.clientX - r.left) * 400 / r.width, (e.clientY - r.top) * 400 / r.height];
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      isDrawing = true;
+      canvas.setPointerCapture(e.pointerId);
+      ctx.beginPath();
+      ctx.moveTo(...getPosition(e));
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!isDrawing) return;
+      ctx.lineTo(...getPosition(e));
+      ctx.stroke();
+    });
+    canvas.addEventListener("pointerup", () => { isDrawing = false; });
+    canvas.addEventListener("pointercancel", () => { isDrawing = false; });
+
+    async function guess() {
+      result.textContent = "Thinking...";
+      try {
+        const response = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: canvas.toDataURL("image/png") }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          result.textContent = data.error;
+        } else if (data.label === "other") {
+          result.textContent = "I don't know this one!";
+        } else {
+          result.textContent = `${data.label}, ${Math.round(data.confidence * 100)}%`;
+        }
+      } catch {
+        result.textContent = "Could not reach the API.";
+      }
+    }
+
+    document.getElementById("clear").addEventListener("click", clearCanvas);
+    document.getElementById("guess").addEventListener("click", guess);
+    clearCanvas();
+  </script>
+</body>
+</html>
